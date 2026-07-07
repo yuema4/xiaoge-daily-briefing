@@ -185,6 +185,134 @@ Focus on productivity tool tutorials. Hardware reviews only for products release
 
 ---
 
+## 飞书推送设置 / Feishu Delivery Setup
+
+本 skill 的 Builder 日报和选题报告通过飞书推送到私聊。以下是在 Hermes Agent 和 Codex 中配置飞书推送的方法。
+
+This skill delivers both the Builder Digest and Topic Report to Feishu (Lark) private chat. Below are setup instructions for Hermes Agent and Codex.
+
+### Hermes Agent
+
+Hermes 内置飞书 Gateway，原生支持飞书消息投递。配置一次，所有 cron job 都能用。
+
+Hermes has built-in Feishu Gateway support — set it up once and all cron jobs can deliver to Feishu.
+
+#### Step 1：创建飞书应用 / Create Feishu App
+
+1. 打开 [飞书开放平台](https://open.feishu.cn/app) / Open Feishu Open Platform
+2. 创建企业自建应用 / Create a custom app
+3. 获取 **App ID** 和 **App Secret** / Copy App ID and App Secret
+4. 在「权限管理」中添加以下权限 / Add these permissions：
+   - `im:message` — 发送消息 / Send messages
+   - `im:message.p2p_msg:send` — 发送私聊消息
+   - `im:message:send_as_bot` — 以 bot 身份发送
+5. 发布应用并通过管理员审核 / Publish the app and get admin approval
+
+#### Step 2：配置 Hermes Gateway / Configure Hermes Gateway
+
+```bash
+# 启动飞书 gateway 设置向导 / Start Feishu setup wizard
+hermes gateway setup feishu
+```
+
+按提示填入 App ID 和 App Secret。或者手动编辑配置：
+
+Or manually edit `~/.hermes/config.yaml`:
+
+```yaml
+gateway:
+  platforms:
+    feishu:
+      enabled: true
+      app_id: "cli_xxxxxxxxxxxx"
+      app_secret: "xxxxxxxxxxxxxxxxxxxxxx"
+```
+
+**⚠️ 重要 / Important：** 必须设置环境变量允许所有用户访问，否则 bot 收不到消息：
+
+```bash
+# 在 ~/.hermes/.env 中添加 / Add to ~/.hermes/.env
+GATEWAY_ALLOW_ALL_USERS=true
+```
+
+#### Step 3：启动 Gateway / Start Gateway
+
+```bash
+# 启动前确保没有旧进程 / Kill any old gateway process first
+pkill -f "hermes gateway" 2>/dev/null
+
+# 前台运行测试 / Test in foreground
+hermes gateway run
+
+# 或安装为后台服务 / Or install as background service
+hermes gateway install
+hermes gateway start
+```
+
+#### Step 4：获取飞书 chat_id / Get Your Feishu Chat ID
+
+1. 在飞书中找到你的 bot 并发送一条消息 / Open Feishu and send a message to your bot
+2. 运行以下命令获取 chat_id / Run this to get your chat_id：
+
+```bash
+hermes pairing list feishu
+```
+
+输出中会显示类似 `ou_xxxxxxxxxxxx`（用户 open_id）或 `oc_xxxxxxxxxxxx`（群聊 chat_id）的 ID。私聊用 `ou_` 开头的，群聊用 `oc_` 开头的。
+
+The output shows either `ou_xxxxxxxxxxxx` (user private chat) or `oc_xxxxxxxxxxxx` (group chat). Use the `ou_` one for private messages.
+
+#### Step 5：配置 Cron 投递 / Configure Cron Delivery
+
+在 cron job 中把 `deliver` 设为你的飞书 chat_id：
+
+```bash
+# 私聊示例 / Private chat example
+hermes cron create "0 9 * * *" \
+  --prompt "Load xiaoge-daily-briefing. Run Part 1: Builder Digest." \
+  --deliver "feishu:ou_xxxxxxxxxxxx"
+```
+
+### Codex
+
+Codex 没有内置飞书 Gateway，但可以通过飞书 webhook 或 API 发送消息。两种方案：
+
+Codex doesn't have a built-in Feishu Gateway. Two workarounds:
+
+#### 方案 A：飞书 Webhook / Feishu Incoming Webhook（推荐 / Recommended）
+
+1. 在飞书群中添加「自定义机器人」/ Add a custom bot to a Feishu group
+2. 复制 webhook URL / Copy the webhook URL
+3. 在 Codex 任务末尾用 curl 发送结果 / Append this to your Codex task:
+
+```bash
+# Replace with your webhook URL
+curl -X POST "https://open.feishu.cn/open-apis/bot/v2/hook/xxxxx" \
+  -H "Content-Type: application/json" \
+  -d "{\"msg_type\":\"text\",\"content\":{\"text\":\"$(cat /tmp/report.md)\"}}"
+```
+
+#### 方案 B：飞书 Open API（私聊）/ Feishu Open API (Private Chat)
+
+需要先获取 tenant_access_token：
+
+```bash
+# 1. Get token
+APP_ID="cli_xxx"
+APP_SECRET="xxx"
+TOKEN=$(curl -s -X POST "https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal" \
+  -H "Content-Type: application/json" \
+  -d "{\"app_id\":\"$APP_ID\",\"app_secret\":\"$APP_SECRET\"}" | python3 -c "import sys,json; print(json.load(sys.stdin)['tenant_access_token'])")
+
+# 2. Send message to user (replace OPEN_ID)
+curl -X POST "https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type=open_id" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{\"receive_id\":\"ou_xxxxxxxxxxxx\",\"msg_type\":\"text\",\"content\":\"{\\\"text\\\":\\\"Hello\\\"}\"}"
+```
+
+---
+
 ## Cron 配置 / Cron Setup
 
 ### Hermes Agent
