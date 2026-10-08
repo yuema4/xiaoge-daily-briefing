@@ -144,9 +144,7 @@ Specify the domain when loading this skill. Default: AI/Tech. Domain determines 
 node ~/.hermes/skills/social-media/follow-builders/scripts/prepare-digest.js 2>/dev/null
 
 # Part 2: AI 资讯
-UA="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
-since=$(date -u -v-24H '+%Y-%m-%dT%H:%M:%SZ')
-curl -sH "User-Agent: $UA" "https://aihot.virxact.com/api/public/items?mode=selected&since=$since&take=50"
+curl -sSL --compressed --max-time 20 -A "aihot-skill/2.0.0 (+https://aihot.news/aihot-skill/)" "https://aihot.news/api/v1/agent/latest?limit=30"
 
 # Part 2: 数码资讯
 curl -sL --max-time 10 'https://www.ithome.com/rss/' | grep -oE '<title>[^<]+</title>' | sed 's/<[^>]*>g' | head -30
